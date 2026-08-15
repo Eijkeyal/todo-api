@@ -1,5 +1,4 @@
-import mongoose from "mongoose";
-import Todo from "../models/todoSchema.js";
+import db from "../config/db.js";
 
 export const createTodo = async (req, res) => {
   try {
@@ -12,12 +11,15 @@ export const createTodo = async (req, res) => {
       });
     }
 
-    const todo = await Todo.create({
-      title,
-      description,
-      status,
-      priority,
-      dueDate,
+    const todo = await db.todo.create({
+      data: {
+        title,
+        description,
+        status,
+        priority,
+        dueDate: new Date(dueDate),
+        userId: req.user.userId,
+      },
     });
 
     res.status(201).json({
@@ -38,19 +40,37 @@ export const createTodo = async (req, res) => {
 export const getAllTodos = async (req, res) => {
   try {
     const { status, priority, search } = req.query;
-    const filter = {};
 
-    if (status) filter.status = status;
-    if (priority) filter.priority = priority;
+    const where = {
+      userId: req.user.userId,
+    };
+
+    if (status) where.status = status;
+    if (priority) where.priority = priority;
 
     if (search) {
-      filter.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+      where.OR = [
+        {
+          title: {
+            contains: search,
+            mode: "insensitive",
+          },
+        },
+        {
+          description: {
+            contains: search,
+            mode: "insensitive",
+          },
+        },
       ];
     }
 
-    const todos = await Todo.find(filter).sort({ createdAt: -1 });
+    const todos = await db.todo.findMany({
+      where,
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
 
     res.status(200).json({
       success: true,
@@ -69,16 +89,21 @@ export const getAllTodos = async (req, res) => {
 
 export const getTodoById = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!Number.isInteger(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid todo ID format",
       });
     }
 
-    const todo = await Todo.findById(id);
+    const todo = await db.todo.findFirst({
+      where: {
+        id,
+        userId: req.user.userId,
+      },
+    });
 
     if (!todo) {
       return res.status(404).json({
@@ -103,28 +128,40 @@ export const getTodoById = async (req, res) => {
 
 export const updateTodo = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
     const { title, description, status, priority, dueDate } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!Number.isInteger(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid todo ID format",
       });
     }
 
-    const todo = await Todo.findByIdAndUpdate(
-      id,
-      { title, description, status, priority, dueDate },
-      { new: true, runValidators: true },
-    );
+    const existingTodo = await db.todo.findFirst({
+      where: {
+        id,
+        userId: req.user.userId,
+      },
+    });
 
-    if (!todo) {
+    if (!existingTodo) {
       return res.status(404).json({
         success: false,
         message: "Todo not found",
       });
     }
+
+    const todo = await db.todo.update({
+      where: { id },
+      data: {
+        title,
+        description,
+        status,
+        priority,
+        dueDate: dueDate ? new Date(dueDate) : undefined,
+      },
+    });
 
     res.status(200).json({
       success: true,
@@ -143,23 +180,32 @@ export const updateTodo = async (req, res) => {
 
 export const deleteTodo = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!Number.isInteger(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid todo ID format",
       });
     }
 
-    const todo = await Todo.findByIdAndDelete(id);
+    const existingTodo = await db.todo.findFirst({
+      where: {
+        id,
+        userId: req.user.userId,
+      },
+    });
 
-    if (!todo) {
+    if (!existingTodo) {
       return res.status(404).json({
         success: false,
         message: "Todo not found",
       });
     }
+
+    await db.todo.delete({
+      where: { id },
+    });
 
     res.status(200).json({
       success: true,
@@ -175,14 +221,14 @@ export const deleteTodo = async (req, res) => {
     });
   }
 };
+
 export const updateTodoStatus = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
     const { status } = req.body;
 
-    const validStatuses = ["Pending", "in-progress", "Completed"];
+    const validStatuses = ["Pending", "in_progress", "Completed"];
 
-    // Check if status is provided
     if (!status) {
       return res.status(400).json({
         success: false,
@@ -190,7 +236,6 @@ export const updateTodoStatus = async (req, res) => {
       });
     }
 
-    // Validate status
     if (!validStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
@@ -198,27 +243,31 @@ export const updateTodoStatus = async (req, res) => {
       });
     }
 
-    // Validate ID format
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!Number.isInteger(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid todo ID format",
       });
     }
 
-    // Update only status
-    const todo = await Todo.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true },
-    );
+    const existingTodo = await db.todo.findFirst({
+      where: {
+        id,
+        userId: req.user.userId,
+      },
+    });
 
-    if (!todo) {
+    if (!existingTodo) {
       return res.status(404).json({
         success: false,
         message: "Todo not found",
       });
     }
+
+    const todo = await db.todo.update({
+      where: { id },
+      data: { status },
+    });
 
     res.status(200).json({
       success: true,

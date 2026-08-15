@@ -8,11 +8,15 @@ import {
   updateTodoStatus,
 } from "../controller/todoController.js";
 
+import { protect } from "../middleware/authMiddleware.js";
+
 const router = express.Router();
 /*
 router.route("/").get(getAllTodos).post(createTodo);
 router.route("/:id").get(getTodoById).put(updateTodo).delete(deleteTodo);
 */
+
+router.use(protect);
 router.get("/", getAllTodos);
 router.post("/", createTodo);
 

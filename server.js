@@ -1,17 +1,16 @@
 import dotenv from "dotenv";
 import express from "express";
-import connectDB from "./config/db.js";
-import todosRoutes from "./routes/todoRoutes.js ";
+import todosRoutes from "./src/routes/todoRoutes.js";
+import authRoutes from "./src/routes/authRoutes.js";
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-connectDB();
-
 app.use(express.json());
 
+app.use("/auth", authRoutes);
 app.use("/api/todos", todosRoutes);
 
 app.get("/", (req, res) => {
